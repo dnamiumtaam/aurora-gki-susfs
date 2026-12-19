@@ -109,11 +109,13 @@ jobs:
       - name: Build GKI kernel via Kleaf (Bazel)
         run: |
           cd "${WORKDIR}"
-          # Strip KMI protected exports check and defconfig mismatch hard-fail
-          if [ -f "common/android/abi_gki_protected_exports_aarch64" ]; then
-            : > common/android/abi_gki_protected_exports_aarch64
-          fi
-          rm -f common/android/abi_gki_protected_exports_*
+          # Truncate (do NOT delete) KMI protected exports files so Bazel still finds declared inputs
+          shopt -s nullglob
+          for f in common/android/abi_gki_protected_exports_*; do
+            : > "${f}"
+            echo "Truncated ${f}"
+          done
+          shopt -u nullglob
           tools/bazel run \
             --lto=thin \
             //common:kernel_aarch64_dist -- \

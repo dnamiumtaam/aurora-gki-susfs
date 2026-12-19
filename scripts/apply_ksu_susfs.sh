@@ -188,6 +188,21 @@ if [ "${KSU_MANUAL_HOOK}" = "true" ]; then
   append_ksu_config_if_declared "CONFIG_KSU_MANUAL_HOOK" "y"
 fi
 
+# 7b. Materialize common/drivers/kernelsu symlink as a real directory for Kleaf/Bazel sandbox
+#     and bake the real KSU_VERSION into Kbuild fallback since .git isn't copied into sandbox.
+if [ -L "${KSU_LINK}" ]; then
+  KSU_GIT_COUNT="$(git -C "${KSU_REPO_DIR}" rev-list --count HEAD 2>/dev/null || echo '')"
+  KSU_GIT_TAG="$(git -C "${KSU_REPO_DIR}" describe --tags --abbrev=0 2>/dev/null || echo '')"
+  rm -f "${KSU_LINK}"
+  cp -a "${KSU_KERNEL_DIR}" "${KSU_LINK}"
+  log "Replaced kernelsu symlink with real directory copy for Kleaf sandbox"
+  if [ -n "${KSU_GIT_COUNT}" ] && [ -f "${KSU_LINK}/Kbuild" ]; then
+    KSU_VER="$((30000 + KSU_GIT_COUNT))"
+    sed -i "s/^KSU_VERSION_FALLBACK := .*/KSU_VERSION_FALLBACK := ${KSU_VER}/" "${KSU_LINK}/Kbuild"
+    log "Baked KSU_VERSION_FALLBACK=${KSU_VER} (git count=${KSU_GIT_COUNT}, tag=${KSU_GIT_TAG:-none})"
+  fi
+fi
+
 # Prevent build.config.gki check_defconfig from failing on added KSU/SUSFS symbols
 for cfg in "${COMMON_DIR}/build.config.gki" "${COMMON_DIR}/build.config.gki.aarch64"; do
   if [ -f "${cfg}" ]; then
