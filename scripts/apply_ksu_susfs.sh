@@ -198,6 +198,8 @@ if [ -L "${KSU_LINK}" ]; then
   cp -a "${KSU_KERNEL_DIR}" "${KSU_LINK}"
   log "Replaced kernelsu symlink with real directory copy for Kleaf sandbox"
   if [ -d "${KSU_REPO_DIR}/uapi" ]; then
+    # Remove any relative symlinks (e.g. include/uapi -> ../../uapi) before creating real dirs
+    rm -rf "${KSU_LINK}/uapi" "${KSU_LINK}/include/uapi"
     mkdir -p "${KSU_LINK}/uapi" "${KSU_LINK}/include/uapi"
     cp -af "${KSU_REPO_DIR}/uapi/." "${KSU_LINK}/uapi/"
     cp -af "${KSU_REPO_DIR}/uapi/." "${KSU_LINK}/include/uapi/"
