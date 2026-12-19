@@ -42,8 +42,8 @@ PATCH_VBMETA_FLAG=auto;
 
 . tools/ak3-core.sh;
 
-dump_boot;
-write_boot;
+split_boot;
+flash_boot;
 EOF
 
 chmod +x "${TMP_AK3}/AnyKernel3/anykernel.sh"
