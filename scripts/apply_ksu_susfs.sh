@@ -51,7 +51,9 @@ log "Installing KSU variant: ${KSU_VARIANT}"
 pushd "${KERNEL_ROOT}" >/dev/null
 case "${KSU_VARIANT}" in
   kernelsu-next)
-    curl -fsSL "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s next
+    # pershoot/KernelSU-Next dev-susfs includes built-in SUSFS v2.4.0 support
+    # matching simonpunk/susfs4ksu (gki-android14-6.1, commit a660a45+)
+    curl -fsSL "https://raw.githubusercontent.com/pershoot/KernelSU-Next/dev-susfs/kernel/setup.sh" | bash -s dev-susfs
     ;;
   kernelsu)
     curl -fsSL "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s main
@@ -141,8 +143,9 @@ for p in "${KERNEL_PATCHES[@]}"; do
   fi
 done
 
-# 7. Append required Kconfig flags to gki_defconfig
+# 7. Append required Kconfig flags to gki_defconfig (only symbols declared by the KSU fork)
 DEFCONFIG="${COMMON_DIR}/arch/arm64/configs/gki_defconfig"
+KSU_KCONFIG="${KSU_REPO_DIR}/kernel/Kconfig"
 [ -f "${DEFCONFIG}" ] || die "Missing ${DEFCONFIG}"
 
 append_config() {
@@ -152,22 +155,37 @@ append_config() {
   printf '%s=%s\n' "${key}" "${val}" >> "${DEFCONFIG}"
 }
 
+append_ksu_config_if_declared() {
+  local key="$1"
+  local val="$2"
+  local sym="${key#CONFIG_}"
+  if [ -f "${KSU_KCONFIG}" ] && grep -qE "^[[:space:]]*config[[:space:]]+${sym}([[:space:]]|$)" "${KSU_KCONFIG}"; then
+    append_config "${key}" "${val}"
+    log "Enabled ${key}=${val}"
+  else
+    log "Skipped ${key} (not declared in ${KSU_KCONFIG})"
+  fi
+}
+
 append_config "CONFIG_KSU" "y"
 append_config "CONFIG_KSU_SUSFS" "y"
-append_config "CONFIG_KSU_SUSFS_SUS_PATH" "y"
-append_config "CONFIG_KSU_SUSFS_SUS_MOUNT" "y"
-append_config "CONFIG_KSU_SUSFS_SUS_KSTAT" "y"
-append_config "CONFIG_KSU_SUSFS_TRY_UMOUNT" "y"
-append_config "CONFIG_KSU_SUSFS_SPOOF_UNAME" "y"
-append_config "CONFIG_KSU_SUSFS_ENABLE_LOG" "y"
-append_config "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS" "y"
-append_config "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG" "y"
-append_config "CONFIG_KSU_SUSFS_OPEN_REDIRECT" "y"
-append_config "CONFIG_KSU_SUSFS_SUS_MAP" "y"
+for sym in \
+  CONFIG_KSU_SUSFS_SUS_PATH \
+  CONFIG_KSU_SUSFS_SUS_MOUNT \
+  CONFIG_KSU_SUSFS_SUS_KSTAT \
+  CONFIG_KSU_SUSFS_TRY_UMOUNT \
+  CONFIG_KSU_SUSFS_SPOOF_UNAME \
+  CONFIG_KSU_SUSFS_ENABLE_LOG \
+  CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+  CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+  CONFIG_KSU_SUSFS_OPEN_REDIRECT \
+  CONFIG_KSU_SUSFS_SUS_MAP \
+  CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER; do
+  append_ksu_config_if_declared "${sym}" "y"
+done
 
 if [ "${KSU_MANUAL_HOOK}" = "true" ]; then
-  append_config "CONFIG_KSU_MANUAL_HOOK" "y"
-  log "Enabled CONFIG_KSU_MANUAL_HOOK=y"
+  append_ksu_config_if_declared "CONFIG_KSU_MANUAL_HOOK" "y"
 fi
 
 # Prevent build.config.gki check_defconfig from failing on added KSU/SUSFS symbols
