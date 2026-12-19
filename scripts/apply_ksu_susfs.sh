@@ -188,18 +188,31 @@ if [ "${KSU_MANUAL_HOOK}" = "true" ]; then
   append_ksu_config_if_declared "CONFIG_KSU_MANUAL_HOOK" "y"
 fi
 
-# 7b. Materialize common/drivers/kernelsu symlink as a real directory for Kleaf/Bazel sandbox
-#     and bake the real KSU_VERSION into Kbuild fallback since .git isn't copied into sandbox.
+# 7b. Materialize common/drivers/kernelsu symlink as a real directory for Kleaf/Bazel sandbox,
+#     copy top-level uapi/ headers required by both kernel/ and preinit/runner/,
+#     and bake the real KSU_VERSION / KSU_VERSION_TAG into Kbuild fallbacks.
 if [ -L "${KSU_LINK}" ]; then
   KSU_GIT_COUNT="$(git -C "${KSU_REPO_DIR}" rev-list --count HEAD 2>/dev/null || echo '')"
   KSU_GIT_TAG="$(git -C "${KSU_REPO_DIR}" describe --tags --abbrev=0 2>/dev/null || echo '')"
   rm -f "${KSU_LINK}"
   cp -a "${KSU_KERNEL_DIR}" "${KSU_LINK}"
   log "Replaced kernelsu symlink with real directory copy for Kleaf sandbox"
-  if [ -n "${KSU_GIT_COUNT}" ] && [ -f "${KSU_LINK}/Kbuild" ]; then
-    KSU_VER="$((30000 + KSU_GIT_COUNT))"
-    sed -i "s/^KSU_VERSION_FALLBACK := .*/KSU_VERSION_FALLBACK := ${KSU_VER}/" "${KSU_LINK}/Kbuild"
-    log "Baked KSU_VERSION_FALLBACK=${KSU_VER} (git count=${KSU_GIT_COUNT}, tag=${KSU_GIT_TAG:-none})"
+  if [ -d "${KSU_REPO_DIR}/uapi" ]; then
+    mkdir -p "${KSU_LINK}/uapi" "${KSU_LINK}/include/uapi"
+    cp -af "${KSU_REPO_DIR}/uapi/." "${KSU_LINK}/uapi/"
+    cp -af "${KSU_REPO_DIR}/uapi/." "${KSU_LINK}/include/uapi/"
+    log "Copied ${KSU_REPO_DIR}/uapi into drivers/kernelsu/uapi and drivers/kernelsu/include/uapi"
+  fi
+  if [ -f "${KSU_LINK}/Kbuild" ]; then
+    if [ -n "${KSU_GIT_COUNT}" ]; then
+      KSU_VER="$((30000 + KSU_GIT_COUNT))"
+      sed -i "s/^KSU_VERSION_FALLBACK := .*/KSU_VERSION_FALLBACK := ${KSU_VER}/" "${KSU_LINK}/Kbuild"
+      log "Baked KSU_VERSION_FALLBACK=${KSU_VER} (git count=${KSU_GIT_COUNT})"
+    fi
+    if [ -n "${KSU_GIT_TAG}" ]; then
+      sed -i "s/^KSU_VERSION_TAG_FALLBACK := .*/KSU_VERSION_TAG_FALLBACK := ${KSU_GIT_TAG}/" "${KSU_LINK}/Kbuild"
+      log "Baked KSU_VERSION_TAG_FALLBACK=${KSU_GIT_TAG}"
+    fi
   fi
 fi
 
